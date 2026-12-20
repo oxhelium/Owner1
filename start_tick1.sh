@@ -6,14 +6,15 @@ cd "$(dirname "$0")"
 export PYTHONUNBUFFERED=1
 export INITIAL_SYMBOLS="${INITIAL_SYMBOLS:-HYPE,SOL}"
 
-if [ -f requirements.txt ] && grep -qvE '^[[:space:]]*(#|$)' requirements.txt; then
-    python3 -m pip install --no-input -r requirements.txt || exit 1
-fi
+python3 -u web_keepalive.py &
+WEB_PID=$!
+
+trap 'kill "$WEB_PID" 2>/dev/null || true' EXIT
 
 while true; do
-    echo "[$(date '+%H:%M:%S')] Starting bot_tick1.py..."
+    echo "Starting DeepX trading bot..."
     python3 -u bot_tick1.py
     code=$?
-    echo "[$(date '+%H:%M:%S')] Bot exited with code ${code}. Restarting in 3s..."
+    echo "Bot exited with code ${code}. Restarting in 3 seconds..."
     sleep 3
 done
