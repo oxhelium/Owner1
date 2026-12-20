@@ -153,13 +153,13 @@ class BotConfig:
 
     min_notional_usdc: Decimal = field(
         default_factory=lambda: Decimal(
-            os.getenv("MIN_NOTIONAL_USDC", "8000")
+            os.getenv("MIN_NOTIONAL_USDC", "5000")
         )
     )
 
     max_notional_usdc: Decimal = field(
         default_factory=lambda: Decimal(
-            os.getenv("MAX_NOTIONAL_USDC", "10000")
+            os.getenv("MAX_NOTIONAL_USDC", "5000")
         )
     )
 
@@ -523,15 +523,7 @@ class PerpAutonomousBot:
         return price_raw
 
     def _random_entry_notional(self) -> Decimal:
-        low = int(self.cfg.min_notional_usdc * 100)
-        high = int(self.cfg.max_notional_usdc * 100)
-
-        if high < low:
-            raise ValueError("Invalid notional range")
-
-        cents = random.randint(low, high)
-
-        return Decimal(cents) / Decimal(100)
+        return Decimal("5000")
 
     def _open_size_raw(
         self,
