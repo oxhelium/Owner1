@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import json
 import os
 import random
 import re
@@ -17,12 +18,22 @@ from typing import Any, Dict, Optional, Set, Tuple
 
 DEFAULT_SYMBOLS: tuple[str, ...] = ("HYPE", "SOL")
 
-SUPPORTED_SYMBOLS: Set[str] = {"HYPE", "SOL"}
+SUPPORTED_SYMBOLS: Set[str] = {
+    "DOGE", "SUI", "HYPE", "SOL", "BTC", "ETH", "ZEC", "GOLD"
+}
 
 MARKET_ID_MAP: Dict[str, int] = {
+    "BTC": 2,
+    "ETH": 3,
     "SOL": 4,
+    "DOGE": 6,
     "HYPE": 7,
+    "ZEC": 8,
+    "SUI": 9,
+    "GOLD": 10,
 }
+
+PAIR_CONTROL_FILE = Path(__file__).resolve().parent / "pair-control.json"
 
 
 def _now_str() -> str:
@@ -153,7 +164,7 @@ class BotConfig:
 
     min_notional_usdc: Decimal = field(
         default_factory=lambda: Decimal(
-            os.getenv("MIN_NOTIONAL_USDC", "5000")
+            os.getenv("MIN_NOTIONAL_USDC", "4500")
         )
     )
 
@@ -242,8 +253,18 @@ class PerpAutonomousBot:
         if sym == "HYPE":
             return True
 
-        if sym == "SOL":
-            return False
+        sides = {
+            "DOGE": True,
+            "SUI": False,
+            "HYPE": True,
+            "SOL": False,
+            "BTC": True,
+            "ETH": False,
+            "ZEC": True,
+            "GOLD": False,
+        }
+        if sym in sides:
+            return sides[sym]
 
         raise ValueError(f"Unsupported symbol: {sym}")
 
@@ -523,7 +544,12 @@ class PerpAutonomousBot:
         return price_raw
 
     def _random_entry_notional(self) -> Decimal:
-        return Decimal("5000")
+        low = int(self.cfg.min_notional_usdc * 100)
+        high = int(self.cfg.max_notional_usdc * 100)
+        if high < low:
+            raise ValueError("Invalid notional range")
+        cents = random.randint(low, high)
+        return Decimal(cents) / Decimal(100)
 
     def _open_size_raw(
         self,
@@ -1186,6 +1212,30 @@ class PerpAutonomousBot:
             f"{', '.join(active) if active else 'none'}"
         )
 
+    async def web_control_loop(self) -> None:
+        """Apply pair selections written by the Render web control page."""
+        last_target: Optional[tuple[str, ...]] = None
+        while not self._stop.is_set():
+            try:
+                if PAIR_CONTROL_FILE.is_file():
+                    raw = json.loads(PAIR_CONTROL_FILE.read_text(encoding="utf-8"))
+                    requested = raw.get("enabled", []) if isinstance(raw, dict) else []
+                    if isinstance(requested, list):
+                        target = tuple(sorted({
+                            str(item).strip().upper()
+                            for item in requested
+                            if str(item).strip().upper() in SUPPORTED_SYMBOLS
+                        }))
+                        if target != last_target:
+                            await self.set_symbols(list(target))
+                            await self._emit(
+                                f"{_now_str()} | Pair Control | {self.status_text()}"
+                            )
+                            last_target = target
+            except Exception as exc:
+                await self.log_error("CONTROL", exc)
+            await asyncio.sleep(1.0)
+
     async def terminal_loop(self) -> None:
 
         print(
@@ -1264,7 +1314,17 @@ class PerpAutonomousBot:
             if initial_symbols:
                 await self.set_symbols(initial_symbols)
 
-            await self.terminal_loop()
+            control_task = asyncio.create_task(
+                self.web_control_loop(), name="web-pair-control"
+            )
+            try:
+                await self.terminal_loop()
+            finally:
+                control_task.cancel()
+                try:
+                    await control_task
+                except asyncio.CancelledError:
+                    pass
 
         finally:
 
