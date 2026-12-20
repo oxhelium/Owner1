@@ -6,4 +6,4 @@ coincurve
 eth-abi
 eth-utils
 hexbytes
-scalecodec
+scalecodec==1.2.12
