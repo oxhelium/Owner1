@@ -1,4 +1,3 @@
-git+https://github.com/deepxfinance/deepx-python-sdk.git
 websockets
 python-socks
 eth-account
